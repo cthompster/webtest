@@ -4,7 +4,8 @@
 //
 //   node scripts/summarize-results.mts reports/results.json [more.json ...]
 //
-// Credentials: ANTHROPIC_API_KEY (CI secret), or `ant auth login` locally. Without either, the
+// Credentials: ANTHROPIC_API_KEY (CI secret), or `ant auth login` locally. A key that isn't scoped to
+// a workspace also needs ANTHROPIC_WORKSPACE_ID (wrkspc_...). Without credentials, the
 // plain summary is still written. This script never fails the build: test jobs already do that.
 
 import Anthropic from '@anthropic-ai/sdk';
@@ -109,7 +110,9 @@ async function triage(rows: Row[]): Promise<string> {
     project, title, location, status: status === 'unexpected' ? 'failed' : 'flaky', attempts, errors,
   }));
 
-  const client = new Anthropic();
+  // A key that isn't scoped to one workspace needs the workspace named on every request.
+  const workspaceId = process.env.ANTHROPIC_WORKSPACE_ID;
+  const client = new Anthropic(workspaceId ? { defaultHeaders: { 'anthropic-workspace-id': workspaceId } } : {});
   const response = await client.beta.messages.create({
     model: MODEL,
     max_tokens: 16000,

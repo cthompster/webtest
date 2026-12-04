@@ -133,4 +133,6 @@ jobs:
       - name: Summarize results
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Only needed for a key that isn't scoped to one workspace (a repository variable).
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
         run: node scripts/summarize-results.mts all-results/*/results.json
