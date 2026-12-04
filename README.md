@@ -154,4 +154,6 @@ GitHub Actions runs on every push to `main`, on pull requests, daily at 06:00 UT
 - **load (k6):** starts the mock OMS and runs the load test; a missed threshold fails the job.
 - **summary (AI triage):** after the test jobs, merges their results and writes the summary to the
   run page. Add an `ANTHROPIC_API_KEY` repository secret (Settings → Secrets and variables →
-  Actions) to turn on the Claude triage; without it the job still writes the results table.
+  Actions) to turn on the Claude triage; without it the job still writes the results table. Use
+  a key created inside a workspace; for a key that isn't scoped to one, also add the workspace ID
+  (`wrkspc_...`) as an `ANTHROPIC_WORKSPACE_ID` repository variable on the Variables tab.
