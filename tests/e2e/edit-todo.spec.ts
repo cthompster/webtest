@@ -1,5 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
-import { addTodos, storedTodos, todoItem } from './helpers';
+import type { Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+import { storedTodos, todoItem } from './helpers';
 
 const TODOS = ['Buy milk', 'Walk the dog', 'Pay rent'];
 
@@ -10,10 +11,7 @@ async function startEditing(page: Page, title: string) {
 }
 
 test.describe('Edit todo', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/todomvc');
-    await addTodos(page, TODOS);
-  });
+  test.use({ todos: TODOS });
 
   test('double-clicking a todo opens an edit box with its text', async ({ page }) => {
     const { item, editBox } = await startEditing(page, 'Walk the dog');

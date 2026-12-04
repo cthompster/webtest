@@ -1,11 +1,7 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { addTodo, storedTodos } from './helpers';
 
 test.describe('Add todo', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/todomvc');
-  });
-
   test('adds a todo and clears the input', async ({ page }) => {
     const input = page.getByPlaceholder('What needs to be done?');
 

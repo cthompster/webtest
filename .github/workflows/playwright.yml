@@ -1,11 +1,11 @@
-name: Playwright tests
+name: Tests
 
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # The tests hit a live demo site, so run daily to catch changes on its side too.
+  # The UI tests hit a live demo site, so run daily to catch changes on its side too.
   schedule:
     - cron: '0 6 * * *'
 
@@ -18,13 +18,14 @@ permissions:
 
 jobs:
   test:
-    name: ${{ matrix.browser }}
+    name: ${{ matrix.project }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        # Three browsers for the UI tests, plus the API tests against the mock OMS.
+        project: [chromium, firefox, webkit, api]
 
     steps:
       - uses: actions/checkout@v7
@@ -37,24 +38,99 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install ${{ matrix.browser }} and its system dependencies
-        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Type-check
+        if: matrix.project == 'api'
+        run: npm run typecheck
+
+      - name: Install ${{ matrix.project }} and its system dependencies
+        if: matrix.project != 'api'
+        run: npx playwright install --with-deps ${{ matrix.project }}
 
       - name: Run tests
-        run: npx playwright test --project=${{ matrix.browser }}
+        run: npx playwright test --project=${{ matrix.project }}
 
       - name: Upload HTML report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-${{ matrix.browser }}
+          name: playwright-report-${{ matrix.project }}
           path: playwright-report/
+          retention-days: 14
+
+      - name: Upload JSON results for the summary job
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-${{ matrix.project }}
+          path: reports/results.json
           retention-days: 14
 
       - name: Upload traces from failed tests
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results-${{ matrix.browser }}
+          name: test-results-${{ matrix.project }}
           path: test-results/
           retention-days: 14
+
+  load:
+    name: load (k6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - uses: grafana/setup-k6-action@v1
+
+      - name: Start the mock OMS
+        run: |
+          node mock-oms/server.mjs > oms.log 2>&1 &
+          curl --silent --retry 10 --retry-connrefused --retry-delay 1 http://localhost:3100/health
+
+      # Fails the job if any threshold in the script is missed.
+      - name: Run the load test
+        run: k6 run --summary-export k6-summary.json perf/orders-load.js
+
+      - name: Upload k6 summary
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: k6-summary
+          path: |
+            k6-summary.json
+            oms.log
+          retention-days: 14
+
+  summary:
+    name: summary (AI triage)
+    needs: test
+    # Run after the tests whether they passed or failed, so failures get triaged.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: results-*
+          path: all-results
+
+      # Writes a pass/fail/flaky table to the run's summary page. With an ANTHROPIC_API_KEY
+      # secret it also asks Claude to group failures by likely cause; without one it skips that.
+      - name: Summarize results
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node scripts/summarize-results.mts all-results/*/results.json
