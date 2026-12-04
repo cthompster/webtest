@@ -1,13 +1,10 @@
-import { test, expect } from '@playwright/test';
-import { addTodos, storedTodos, todoItem } from './helpers';
+import { test, expect } from './fixtures';
+import { storedTodos, todoItem } from './helpers';
 
 const TODOS = ['Buy milk', 'Walk the dog', 'Pay rent'];
 
 test.describe('Complete todo', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/todomvc');
-    await addTodos(page, TODOS);
-  });
+  test.use({ todos: TODOS });
 
   test('marks a single todo as completed', async ({ page }) => {
     const item = todoItem(page, 'Walk the dog');

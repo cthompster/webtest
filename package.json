@@ -1,15 +1,24 @@
 {
   "name": "webtest",
   "version": "1.0.0",
-  "description": "",
+  "description": "Playwright UI and API tests, K6 load tests, and an AI test-failure summary",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:e2e": "playwright test --project=chromium --project=firefox --project=webkit",
+    "test:api": "playwright test --project=api",
+    "oms": "node mock-oms/server.mjs",
+    "load": "k6 run perf/orders-load.js",
+    "summarize": "node scripts/summarize-results.mts reports/results.json",
+    "typecheck": "tsc"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "@playwright/test": "^1.65.1"
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
   }
 }

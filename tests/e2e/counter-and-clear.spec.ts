@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { addTodo, addTodos, storedTodos, todoItem } from './helpers';
 
 const TODOS = ['Buy milk', 'Walk the dog', 'Pay rent'];
@@ -10,10 +11,6 @@ const clearCompletedButton = (page: Page) =>
   page.getByRole('button', { name: 'Clear completed' });
 
 test.describe('Items-left counter', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/todomvc');
-  });
-
   test('is hidden when there are no todos', async ({ page }) => {
     await expect(page.getByTestId('todo-count')).toBeHidden();
   });
@@ -83,10 +80,7 @@ test.describe('Items-left counter', () => {
 });
 
 test.describe('Clear completed', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/todomvc');
-    await addTodos(page, TODOS);
-  });
+  test.use({ todos: TODOS });
 
   test('is hidden until a todo is completed, and hides again when none are', async ({ page }) => {
     const button = clearCompletedButton(page);

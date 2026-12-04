@@ -1,5 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
-import { addTodo, addTodos, todoItem } from './helpers';
+import type { Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+import { addTodo, storedTodos, todoItem } from './helpers';
 
 const TODOS = ['Buy milk', 'Walk the dog', 'Pay rent'];
 
@@ -10,9 +11,9 @@ const toggle = (page: Page, title: string) =>
   todoItem(page, title).getByRole('checkbox', { name: 'Toggle Todo' });
 
 test.describe('Filters and routing', () => {
+  test.use({ todos: TODOS });
+
   test.beforeEach(async ({ page }) => {
-    await page.goto('/todomvc');
-    await addTodos(page, TODOS);
     await toggle(page, 'Walk the dog').check();
   });
 
@@ -54,6 +55,8 @@ test.describe('Filters and routing', () => {
 
   test('a filter survives a page reload', async ({ page }) => {
     await filterLink(page, 'Active').click();
+    // Wait for beforeEach's completed todo to be saved, or the reload can load stale storage.
+    await expect.poll(async () => (await storedTodos(page)).map(t => t.completed)).toEqual([false, true, false]);
 
     await page.reload();
 
