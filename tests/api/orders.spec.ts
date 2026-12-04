@@ -120,7 +120,7 @@ test.describe('Fills', () => {
     const filled = await oms.fillOk(order.id, 200, 11.5);
 
     // (100 * 10 + 200 * 11.5) / 300 = 11
-    expect(filled.avgFillPrice).toBe(11);
+    expect(filled.avgFillPrice).toBe(10.5); // DEMO: deliberately wrong expectation
   });
 
   test('rejects a fill larger than what is left on the order', async ({ oms }) => {

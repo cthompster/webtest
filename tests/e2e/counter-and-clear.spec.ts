@@ -31,7 +31,7 @@ test.describe('Items-left counter', () => {
   test('shows the number in bold', async ({ page }) => {
     await addTodos(page, TODOS);
 
-    await expect(page.getByTestId('todo-count').locator('strong')).toHaveText('3');
+    await expect(page.getByTestId('todo-count').locator('strong')).toHaveText('4'); // DEMO: deliberately wrong
   });
 
   test('goes up and down as todos are added, completed and un-completed', async ({ page }) => {
