@@ -24,7 +24,8 @@ overview.
 ## Layout
 
 - `playwright.config.ts`: three browser projects (`tests/e2e`, live site) and an `api` project
-  (`tests/api`, `http://localhost:3100`), the `webServer` that starts the mock OMS, reporters
+  (`tests/api`, `http://localhost:3100`), the `webServer` that starts the mock OMS (skipped when
+  `--project` names only browsers), reporters
   (HTML and `reports/results.json` always; GitHub on CI), and CI-only `retries: 2` and `forbidOnly`.
 - `tests/e2e/fixtures.ts`: the `test` that UI specs import. An auto fixture opens `/todomvc` and
   adds the `todos` option (set with `test.use({ todos })`) before every test.
@@ -42,8 +43,8 @@ overview.
 - `perf/orders-load.js`: K6 order flow and thresholds.
 - `scripts/summarize-results.mts`: run directly by Node (type stripping). Uses `claude-opus-5-5`
   with server-side refusal fallbacks; it must never exit non-zero.
-- `.github/workflows/playwright.yml`: a `test` matrix (chromium, firefox, webkit, api), a `load`
-  job, and a `summary` job that merges the JSON results and runs the summarize script with the
+- `.github/workflows/playwright.yml`: a `test` matrix (chromium, firefox, webkit, api), `typecheck`
+  and `load` jobs, and a `summary` job that merges the JSON results and runs the summarize script with the
   `ANTHROPIC_API_KEY` secret.
 - `.claude/skills/playwright-cli/`: the playwright-cli skill, for exploring the site or debugging a
   test interactively.
@@ -70,7 +71,7 @@ overview.
   an immediate reload caused an intermittent failure.
 - **`check()` / `uncheck()` hang when the row leaves the view.** On the Active or Completed filter,
   toggling a todo removes it, and `check()` waits forever to see it checked. Use `click()` there and
-  assert the result separately (see the comment in `tests/filters.spec.ts`).
+  assert the result separately (see the comment in `tests/e2e/filters.spec.ts`).
 - **`--debug` and `expect.poll`.** Debug mode removes the test timeout but not the 5 s `expect`
   timeout, and the Inspector pauses inside the poll's `page.evaluate`, so stepping through an
   `expect.poll` line times out. This is expected; the user chose not to change the config for it.

@@ -4,7 +4,7 @@ A test automation suite in TypeScript that covers three kinds of testing, plus a
 
 - **UI tests:** 47 [Playwright](https://playwright.dev) tests for the
   [TodoMVC demo](https://demo.playwright.dev/todomvc), run in Chromium, Firefox and WebKit.
-- **API tests:** 33 Playwright API tests for a small mock order management service (OMS) that
+- **API tests:** 40 Playwright API tests for a small mock order management service (OMS) that
   ships with the repo: order entry, validation, partial and full fills, and cancels.
 - **Load tests:** a [K6](https://k6.io) script that drives the same order flow at 20 virtual
   users, with pass/fail thresholds on latency and error rate.
@@ -39,9 +39,9 @@ reload the page to check that changes persist.
 
 | Area | Covers |
 |---|---|
-| Create order | Limit and market orders; 10 validation cases (symbol, side, quantity, type, limit price); malformed JSON; duplicate `clientOrderId` rejected instead of double-booked |
-| Look up | Read by ID, 404 for unknown IDs, filtering by status and symbol |
-| Fills | NEW → PARTIALLY_FILLED → FILLED, volume-weighted average price, overfills, fills on filled orders, limit-price protection for buys and sells |
+| Create order | Limit and market orders; 10 validation cases (symbol, side, quantity, type, limit price); malformed JSON and non-object bodies; duplicate `clientOrderId` rejected instead of double-booked |
+| Look up | Read by ID, 404 for unknown IDs, 405 for wrong methods, filtering by status and symbol |
+| Fills | NEW → PARTIALLY_FILLED → FILLED, volume-weighted average price (computed from exact fills), overfills, fills on filled orders, limit-price protection for buys and sells |
 | Cancel | Cancelling new and partly filled orders, and rejecting cancels of filled or already-cancelled orders |
 
 ### Load test (`perf/orders-load.js`)
@@ -150,10 +150,11 @@ GitHub Actions runs on every push to `main`, on pull requests, daily at 06:00 UT
 
 - **test:** one job each for chromium, firefox, webkit and api. Failed tests are retried up to
   twice, and each job uploads its HTML report and JSON results (plus traces when something fails)
-  for 14 days. The api job also type-checks the project.
+  for 14 days.
+- **typecheck:** runs `tsc` on its own, so a type error never stops the tests from reporting.
 - **load (k6):** starts the mock OMS and runs the load test; a missed threshold fails the job.
 - **summary (AI triage):** after the test jobs, merges their results and writes the summary to the
-  run page. Add an `ANTHROPIC_API_KEY` repository secret (Settings → Secrets and variables →
+  run page, with a warning for any project whose job produced no results. Add an `ANTHROPIC_API_KEY` repository secret (Settings → Secrets and variables →
   Actions) to turn on the Claude triage; without it the job still writes the results table. Use
   a key created inside a workspace; for a key that isn't scoped to one, also add the workspace ID
   (`wrkspc_...`) as an `ANTHROPIC_WORKSPACE_ID` repository variable on the Variables tab.

@@ -38,10 +38,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Type-check
-        if: matrix.project == 'api'
-        run: npm run typecheck
-
       - name: Install ${{ matrix.project }} and its system dependencies
         if: matrix.project != 'api'
         run: npx playwright install --with-deps ${{ matrix.project }}
@@ -72,6 +68,25 @@ jobs:
           name: test-results-${{ matrix.project }}
           path: test-results/
           retention-days: 14
+
+  # Its own job, so a type error can't stop the API tests from running and reporting.
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
 
   load:
     name: load (k6)
@@ -135,4 +150,6 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # Only needed for a key that isn't scoped to one workspace (a repository variable).
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          # Flags any project whose job died before writing results.
+          EXPECTED_PROJECTS: chromium,firefox,webkit,api
         run: node scripts/summarize-results.mts all-results/*/results.json

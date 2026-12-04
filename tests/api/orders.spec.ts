@@ -69,6 +69,14 @@ test.describe('Create order', () => {
     expect(body.error).toMatch(/valid JSON/);
   });
 
+  for (const raw of ['null', '[1, 2]', '42', '"BUY 100 SCHW"']) {
+    test(`rejects a JSON body that is not an object: ${raw}`, async ({ oms }) => {
+      const body = await expectJson(await oms.create(raw), 400);
+
+      expect(body.error).toBe('body must be a JSON object');
+    });
+  }
+
   test('rejects a resent clientOrderId instead of creating a second order', async ({ oms }) => {
     const id = clientOrderId();
     const first = await expectJson<Order>(await oms.create({ ...LIMIT_BUY, clientOrderId: id }), 201);
@@ -82,6 +90,18 @@ test.describe('Create order', () => {
 });
 
 test.describe('Look up orders', () => {
+  test('returns 405, not 404, for a known path with the wrong method', async ({ oms, request }) => {
+    const order = await oms.createOk(LIMIT_BUY);
+
+    for (const response of [
+      await request.put(`/orders/${order.id}`),
+      await request.get(`/orders/${order.id}/fills`),
+      await request.get(`/orders/${order.id}/cancel`),
+    ]) {
+      expect((await expectJson(response, 405)).error).toBe('method not allowed');
+    }
+  });
+
   test('returns 404 for an unknown order ID', async ({ oms }) => {
     const body = await expectJson(await oms.get('does-not-exist'), 404);
 
@@ -157,6 +177,29 @@ test.describe('Fills', () => {
     const order = await oms.createOk(LIMIT_BUY);
 
     expect(await oms.fillOk(order.id, 100, 74.9)).toMatchObject({ status: 'FILLED', avgFillPrice: 74.9 });
+  });
+
+  test('rejects a fill whose body is not a JSON object', async ({ oms, request }) => {
+    const order = await oms.createOk(MARKET_SELL);
+
+    const response = await request.post(`/orders/${order.id}/fills`, {
+      data: Buffer.from('null'),
+      headers: { 'content-type': 'application/json' },
+    });
+
+    expect((await expectJson(response, 400)).error).toBe('body must be a JSON object');
+  });
+
+  test('computes the average from exact fills, not from the rounded average', async ({ oms }) => {
+    const order = await oms.createOk({ ...MARKET_SELL, quantity: 40 });
+
+    await oms.fillOk(order.id, 10, 10);
+    let filled!: Order;
+    for (let i = 0; i < 3; i++) filled = await oms.fillOk(order.id, 10, 10.00009);
+
+    // Exact average: (10 + 3 * 10.00009) / 4 = 10.0000675, which rounds to 10.0001. Rebuilding the
+    // total from the rounded average after each fill would stay stuck at 10.
+    expect(filled.avgFillPrice).toBe(10.0001);
   });
 
   for (const { name, quantity, price } of [

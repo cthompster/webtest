@@ -56,9 +56,11 @@ const post = (url, body, name) =>
 export function setup() {
   const res = http.get(`${BASE_URL}/health`);
   if (res.status !== 200) throw new Error(`mock OMS is not reachable at ${BASE_URL} (status ${res.status})`);
+  // A per-run prefix keeps clientOrderIds unique when the server outlives a run.
+  return { runId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` };
 }
 
-export default function () {
+export default function ({ runId }) {
   const symbol = pick(SYMBOLS);
   const limitPrice = Math.round((50 + Math.random() * 450) * 100) / 100;
   const quantity = 100 * (1 + Math.floor(Math.random() * 10));
@@ -67,7 +69,7 @@ export default function () {
     const started = Date.now();
     const created = post(
       '/orders',
-      { symbol, side: 'BUY', type: 'LIMIT', quantity, limitPrice, clientOrderId: `k6-${__VU}-${__ITER}` },
+      { symbol, side: 'BUY', type: 'LIMIT', quantity, limitPrice, clientOrderId: `k6-${runId}-${__VU}-${__ITER}` },
       'create order',
     );
     if (!check(created, { 'order created (201)': r => r.status === 201 })) return;

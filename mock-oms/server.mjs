@@ -76,9 +76,10 @@ function applyFill(order, body) {
       return [422, { error: `fill price ${body.price} is worse than the limit price ${order.limitPrice}` }];
   }
 
-  const notional = (order.avgFillPrice ?? 0) * order.filledQuantity + body.price * body.quantity;
   order.filledQuantity += body.quantity;
   order.leavesQuantity -= body.quantity;
+  // Sum the exact fill notionals rather than reusing the rounded average, so rounding doesn't drift.
+  const notional = [...order.fills, body].reduce((sum, f) => sum + f.price * f.quantity, 0);
   order.avgFillPrice = Math.round((notional / order.filledQuantity) * 10000) / 10000;
   order.fills.push({ quantity: body.quantity, price: body.price, at: new Date().toISOString() });
   order.status = order.leavesQuantity === 0 ? 'FILLED' : 'PARTIALLY_FILLED';
@@ -95,11 +96,22 @@ function cancelOrder(order) {
   return [200, order];
 }
 
+class BadBody extends Error {}
+
+/** Parses the body as a JSON object. Throws BadBody for invalid JSON or any other JSON value. */
 async function readJson(req) {
   let raw = '';
   for await (const chunk of req) raw += chunk;
   if (!raw) return {};
-  return JSON.parse(raw);
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    throw new BadBody('body must be valid JSON');
+  }
+  if (body === null || typeof body !== 'object' || Array.isArray(body))
+    throw new BadBody('body must be a JSON object');
+  return body;
 }
 
 function send(res, status, body) {
@@ -126,12 +138,7 @@ async function route(req, res) {
       return send(res, 200, list);
     }
     if (req.method === 'POST') {
-      let body;
-      try {
-        body = await readJson(req);
-      } catch {
-        return send(res, 400, { error: 'body must be valid JSON' });
-      }
+      const body = await readJson(req);
       const errors = validateNewOrder(body);
       if (errors.length) return send(res, 400, { error: 'invalid order', details: errors });
       if (body.clientOrderId && clientIds.has(body.clientOrderId))
@@ -153,22 +160,20 @@ async function route(req, res) {
   // /orders/:id/fills, /orders/:id/cancel
   if (parts.length === 3 && req.method === 'POST') {
     if (parts[2] === 'cancel') return send(res, ...cancelOrder(order));
-    if (parts[2] === 'fills') {
-      let body;
-      try {
-        body = await readJson(req);
-      } catch {
-        return send(res, 400, { error: 'body must be valid JSON' });
-      }
-      return send(res, ...applyFill(order, body));
-    }
+    if (parts[2] === 'fills') return send(res, ...applyFill(order, await readJson(req)));
   }
+
+  // A known path with the wrong method is a 405, not a 404, so it isn't mistaken for a missing order.
+  if (parts.length === 2 || (parts.length === 3 && ['fills', 'cancel'].includes(parts[2])))
+    return send(res, 405, { error: 'method not allowed' });
 
   return send(res, 404, { error: 'not found' });
 }
 
 const server = http.createServer((req, res) => {
-  route(req, res).catch(err => send(res, 500, { error: String(err) }));
+  route(req, res).catch(err =>
+    err instanceof BadBody ? send(res, 400, { error: err.message }) : send(res, 500, { error: String(err) }),
+  );
 });
 
 server.listen(PORT, () => console.log(`mock OMS listening on http://localhost:${PORT}`));

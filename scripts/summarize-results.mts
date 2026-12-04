@@ -24,6 +24,10 @@ const MAX_FOR_CLAUDE = 40; // failures sent for triage; the summary says when th
 const MAX_ERROR_CHARS = 2000;
 
 const stripAnsi = (s: string) => s.replace(/\u001b\[[0-9;]*m/g, '');
+/** Escape text for a Markdown table cell. */
+const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+/** Escape Markdown emphasis characters in text placed inside _italics_. */
+const plain = (s: string) => s.replace(/[_*`]/g, '\\$&');
 
 function collect(suite: Suite, path: string[], rows: Row[]) {
   const here = suite.title && !suite.title.endsWith('.ts') ? [...path, suite.title] : path;
@@ -62,7 +66,8 @@ function loadRows(files: string[]): Row[] {
 function plainSummary(rows: Row[]): string {
   const projects = [...new Set(rows.map(r => r.project))].sort();
   const count = (p: string, s: Test['status']) => rows.filter(r => r.project === p && r.status === s).length;
-  const firstLine = (r: Row) => (r.errors[0] ?? 'no error message').split('\n')[0].replace(/\|/g, '\\|');
+  const firstLine = (r: Row) => cell((r.errors[0] ?? 'no error message').split('\n')[0]);
+  const name = (r: Row) => `${cell(r.title)} (\`${r.location}\`)`;
 
   const lines = [
     '## Test results',
@@ -76,11 +81,11 @@ function plainSummary(rows: Row[]): string {
   const flaky = rows.filter(r => r.status === 'flaky');
   if (failed.length) {
     lines.push('', `### Failed (${failed.length})`, '', '| Project | Test | Error |', '|---|---|---|');
-    for (const r of failed) lines.push(`| ${r.project} | ${r.title} (\`${r.location}\`) | ${firstLine(r)} |`);
+    for (const r of failed) lines.push(`| ${r.project} | ${name(r)} | ${firstLine(r)} |`);
   }
   if (flaky.length) {
     lines.push('', `### Flaky (${flaky.length})`, '', 'These failed at first and passed on a retry.', '', '| Project | Test | First error |', '|---|---|---|');
-    for (const r of flaky) lines.push(`| ${r.project} | ${r.title} (\`${r.location}\`) | ${firstLine(r)} |`);
+    for (const r of flaky) lines.push(`| ${r.project} | ${name(r)} | ${firstLine(r)} |`);
   }
   if (!failed.length && !flaky.length) lines.push('', 'Every test passed on its first attempt.');
   return lines.join('\n');
@@ -138,6 +143,13 @@ async function main() {
   const rows = loadRows(files);
   let markdown = rows.length ? plainSummary(rows) : '## Test results\n\nNo test results were found.';
 
+  // EXPECTED_PROJECTS (comma-separated) lists projects that should have results. A missing one
+  // means its job failed before its tests ran, so never let the summary read as all-clear.
+  const expected = (process.env.EXPECTED_PROJECTS ?? '').split(',').map(p => p.trim()).filter(Boolean);
+  const missing = expected.filter(p => !rows.some(r => r.project === p));
+  if (missing.length)
+    markdown += `\n\n> [!WARNING]\n> No results for: ${missing.join(', ')}. Those jobs failed before their tests ran; check their logs.`;
+
   const hasProblems = rows.some(r => r.status === 'unexpected' || r.status === 'flaky');
   if (hasProblems) {
     markdown += '\n\n## AI triage (Claude)\n\n';
@@ -150,11 +162,11 @@ async function main() {
         markdown += '_Skipped: the Claude API rate limit was hit._';
       } else if (error instanceof Anthropic.APIError) {
         // The message carries the API's reason (for example a low credit balance), never the key.
-        markdown += `_Skipped: the Claude API returned an error (${error.status ?? 'no status'}): ${error.message}_`;
+        markdown += `_Skipped: the Claude API returned an error (${error.status ?? 'no status'}): ${plain(error.message)}_`;
       } else {
         // Usually missing credentials: the client throws before sending anything.
         const message = error instanceof Error ? error.message : String(error);
-        markdown += `_Skipped: ${message.split('.')[0]}. Add an \`ANTHROPIC_API_KEY\` repository secret to turn this on._`;
+        markdown += `_Skipped: ${plain(message.split('.')[0])}. Add an \`ANTHROPIC_API_KEY\` repository secret to turn this on._`;
       }
     }
   }
