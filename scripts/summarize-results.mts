@@ -146,7 +146,8 @@ async function main() {
       } else if (error instanceof Anthropic.RateLimitError) {
         markdown += '_Skipped: the Claude API rate limit was hit._';
       } else if (error instanceof Anthropic.APIError) {
-        markdown += `_Skipped: the Claude API returned an error (${error.status ?? 'no status'})._`;
+        // The message carries the API's reason (for example a low credit balance), never the key.
+        markdown += `_Skipped: the Claude API returned an error (${error.status ?? 'no status'}): ${error.message}_`;
       } else {
         // Usually missing credentials: the client throws before sending anything.
         const message = error instanceof Error ? error.message : String(error);
